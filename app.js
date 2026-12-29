@@ -192,6 +192,58 @@ function filaEnfileirar(evt){
   return ok;
 }
 
+/* CONFIRMADO-2026-12-29 · antes, um toque aparecia na tela e VOLTAVA ATRÁS se o Mac publicasse qualquer outra
+   coisa antes de processá-lo. Agora cada toque fica nesta lista até o Mac dizer que processou aquele id
+   (`snap.aplicados`), e é refeito por cima de cada atualização. Sobrevive a fechar o app. */
+const ENV_KEY = 'companheiro_enviados';
+function envLer(){ try{ const v = JSON.parse(localStorage.getItem(ENV_KEY) || '[]'); return Array.isArray(v) ? v.filter(x => x && x.evt) : []; }catch{ return []; } }
+function envGravar(l){ try{ localStorage.setItem(ENV_KEY, JSON.stringify(l.slice(-80))); }catch(e){} }
+function envTirar(id){ envGravar(envLer().filter(x => x.evt.id !== id)); }
+/* chave dos botões que mostram "enviando…" até confirmar */
+function chaveDoEvento(e){
+  if (e.type === 'mobilidade.checkin') return 'mobilidade';
+  if (e.type === 'remedios.taken') return 'remedios';
+  if (e.type === 'leitura.read') return 'leitura:' + e.bookId;
+  return null;
+}
+function refazer(s, e){
+  const hoje = e.date === s.date, rid = String(e.rid == null ? '' : e.rid);
+  const pr = s.prioridades && Array.isArray(s.prioridades.itens) ? s.prioridades : null;
+  const fin = s.financeiro && Array.isArray(s.financeiro.rows) ? s.financeiro : null;
+  const it = pr && pr.itens.find(i => i.id === e.intentId);
+  switch (e.type){
+    case 'intent.toggle': if (it) it.done = e.done == null ? !it.done : e.done; break;
+    case 'intent.edit':   if (it){ it.text = e.text; it.note = e.note || undefined; } break;
+    case 'intent.add':    if (pr && !pr.itens.some(i => i.id === e.newTs)) pr.itens.push({ id:e.newTs, text:e.text, done:false, note:e.note || undefined, type:e.itype }); break;
+    case 'intent.remove': if (pr) pr.itens = pr.itens.filter(i => i.id !== e.intentId); break;
+    case 'intent.move':   if (it){ pr.itens = pr.itens.filter(i => i !== it);
+      const k = e.beforeId ? pr.itens.findIndex(i => i.id === e.beforeId) : -1; pr.itens.splice(k < 0 ? pr.itens.length : k, 0, it); } break;
+    case 'fin.edit': { const r = fin && fin.rows.find(x => String(x.id) === rid);
+      if (r) ['label','valor','cat','status','venc','split','nota'].forEach(k => { if (k in e) r[k] = e[k] === '' ? undefined : e[k]; }); break; }
+    case 'fin.add':    if (fin && !fin.rows.some(x => String(x.id) === rid)) fin.rows.push({ id:e.rid, mes:e.mes, label:e.label, valor:e.valor, cat:e.cat, status:e.status, venc:e.venc, split:e.split, nota:e.nota || undefined }); break;
+    case 'fin.delete': if (fin) fin.rows = fin.rows.filter(x => String(x.id) !== rid); break;
+    case 'agua.bottle': { const w = s.water; if (!w || !hoje) break; const n = e.undo ? -1 : 1;
+      w.ml = Math.max(0, (w.ml || 0) + n * (w.bottleMl || 700)); w.bottles = Math.max(0, (w.bottles || 0) + n);
+      if (w.goalMl){ w.pct = Math.min(100, Math.round(w.ml / w.goalMl * 100)); if (s.doneToday) s.doneToday.agua = w.ml >= w.goalMl; } break; }
+    case 'pelvico.session': if (s.pelvico && hoje) s.pelvico.done = Math.max(0, (s.pelvico.done || 0) + (e.done ? 1 : -1)); break;
+    case 'musica.toggle': { const m = s.musicas && (s.musicas.itens || []).find(x => String(x.id) === rid); if (m) m.ouvido = e.ouvido; break; }
+    case 'musica.remove': if (s.musicas && s.musicas.itens) s.musicas.itens = s.musicas.itens.filter(x => String(x.id) !== rid); break;
+    case 'hoje.confirmar': if (s.hoje && hoje) s.hoje.confirmado = true; break;
+  }
+}
+/* recebe o snapshot do Mac: esquece o que já foi confirmado e refaz o resto por cima */
+function comPendentes(bruto){
+  const s = snapDoDia(bruto);
+  const ap = 'aplicados' in s ? new Set(Array.isArray(s.aplicados) ? s.aplicados : []) : null;
+  const vale = ap ? 86400000 : 120000;   // Mac com o programa antigo não confirma: vale 2 min, como era
+  const l = envLer().filter(x => Date.now() - x.at < vale && !(ap && ap.has(x.evt.id)));
+  envGravar(l);
+  _pending = Object.fromEntries(Object.entries(_pending).filter(([k]) => !/^(mobilidade|remedios|leitura:)/.test(k)));
+  l.forEach(x => { try{ refazer(s, x.evt); const k = chaveDoEvento(x.evt);
+    if (k && (x.evt.date === s.date)){ _pending[k] = x.evt.done !== false; _pendingAt[k] = Date.now(); } }catch(e){} });
+  return s;
+}
+
 async function enviarEvento(evt){
   const cfg = getCfg();
   if (!cfg || !cfg.repo || !cfg.pat) throw new Error('conecte o token primeiro (engrenagem)');
@@ -241,6 +293,7 @@ async function postEvent(partial){
      nasce na fila e sai dela no sucesso; se o app morrer no meio, o dreno reenvia (o arquivo do inbox é
      create-only: reenvio do mesmo id leva 422 = já entregue, sem duplicar). */
   if (!filaEnfileirar(evt)) { throw new Error('não deu pra guardar o evento — tente de novo'); }
+  envGravar([...envLer(), { evt, at: Date.now() }]);
   try {
     const r = await enviarEvento(evt);
     filaGravar(filaLer().filter(e => e.id !== evt.id));   // entregue → sai da fila
@@ -254,7 +307,7 @@ async function postEvent(partial){
        fila e sai assim que ele arrumar. Só o 4xx PERMANENTE (payload inválido, repo errado) é jogado
        fora, porque reenviar de fato nunca vai funcionar. */
     if (err && err.permanente) {
-      filaGravar(filaLer().filter(e => e.id !== evt.id));
+      filaGravar(filaLer().filter(e => e.id !== evt.id)); envTirar(evt.id);
       renderFilaAviso();
       throw err;
     }
@@ -287,6 +340,7 @@ async function filaDrenar(){
         entregues++;
       } catch (err) {
         if (err && err.permanente) {                          // 4xx não-auth: reenviar não resolve
+          envTirar(evt.id);
           filaGravar(filaLer().filter(e => e.id !== evt.id));
           console.warn('evento descartado (erro permanente):', evt.type, err.message);
           /* AUDIT-2026-09-02 · descartar em silêncio deixava o card em "…" pra sempre (_pending nunca
@@ -413,7 +467,7 @@ function card(title, ic, badge, body){
 const _pendingAt = {};   // 24/11 · o Mac pode recusar: em 2 min o botão solta sozinho
 function pendingFor(key, done){
   if (key in _pending && !_pendingAt[key]) _pendingAt[key] = Date.now();
-  if (key in _pending && (_pending[key] === done || Date.now() - (_pendingAt[key] || 0) > 120000)){ delete _pending[key]; delete _pendingAt[key]; }
+  if (key in _pending && (_pending[key] === done || (Date.now() - (_pendingAt[key] || 0) > 120000 && !envLer().some(x => chaveDoEvento(x.evt) === key)))){ delete _pending[key]; delete _pendingAt[key]; }
   return key in _pending;
 }
 // botão "marcar tudo / limpar" de uma rotina do skincare (toggle da rotina inteira)
@@ -588,20 +642,75 @@ function prioDragEnd(){
 // corpo do card de Prioridades: tabs (filtro local) + itens (toggle/nota/arrastar) + histórico. PRIORIDADES-EDIT-F.A.
 /* HOJE-2026-11-17 · fase 4 no celular: a próxima da Central (fila do Claude) em cima das suas prioridades,
    com feita ✓ / pular ↷ e "confirmar" o dia (cala o aviso das 10h30 no Mac). */
+/* RECIBO-2026-12-29 · o celular só diz "feita" quando a Central gravou. Até lá: "esperando o Mac". */
+const CENTRAL_VERBO = { 'central.feita':'marcando como feita', 'central.amanha':'deixando pra amanhã', 'central.escolher':'trocando',
+  'central.parei':'guardando onde parou', 'central.nova':'criando a tarefa', 'central.desfazer':'desfazendo', 'central.pular':'pulando' };
+function recibosDaCentral(h){ return Array.isArray(h && h.recibos) ? h.recibos.filter(r => r && r.id) : []; }
+function centralEsperando(h){
+  const rec = recibosDaCentral(h), fim = new Set(rec.filter(r => r.estado !== 'fazendo').map(r => r.id));
+  const env = envLer().filter(x => CENTRAL_VERBO[x.evt.type] && !fim.has(x.evt.id)).pop();
+  const curso = rec.filter(r => r.estado === 'fazendo' && Date.now() / 1000 - r.ts < 180).pop();
+  const tipo = env ? env.evt.type : (curso && curso.tipo);
+  if (!tipo) return '';
+  return (CENTRAL_VERBO[tipo] || 'enviando') + (snapshotDefasado() ? ' · o Mac parece desligado; entra quando ele voltar' : ' · esperando o Mac (até 1 min)');
+}
+function centralRecibo(h){
+  const r = recibosDaCentral(h).filter(x => x.estado !== 'fazendo').pop();
+  if (!r || Date.now() / 1000 - r.ts > 3600) return '';
+  const volta = r.estado === 'ok' && r.acao && r.tipo !== 'central.desfazer' && !centralEsperando(h);
+  return `<div class="hoje-rec ${r.estado === 'ok' ? '' : 'err'}"><span>${escapeHtml(r.texto || (r.estado === 'ok' ? 'gravado no Mac ✓' : 'não entrou'))}</span>` +
+    (volta ? `<button class="mini-btn" data-ev="central.desfazer" data-acao="${escapeHtml(r.acao)}">desfazer</button>` : '') + `</div>`;
+}
+/* a tarefa que está NA TELA vai junto: se ela já saiu da frente, o Mac avisa em vez de mexer em outra */
+function alvoAttrs(x){ return `data-tid="${escapeHtml(x.tarefaId || '')}" data-t="${escapeHtml(x.privada ? '' : (x.t || ''))}"`; }
+async function mandarCentral(evt){
+  try{ const p = postEvent(evt); if (_lastSnap) render(_lastSnap); await p; [5, 14, 25, 40, 55, 70, 90].forEach(s => setTimeout(refresh, s * 1000)); }
+  catch(err){ flashError(err.message || 'falha ao enviar'); refreshForcado(); }
+}
+let _cenModo = null;
+function abrirCentral(modo){
+  const h = _lastSnap && _lastSnap.hoje; if (!h) return;
+  const top = (h.fila || [])[0] || {};
+  _cenModo = { modo, tid: top.tarefaId || '', t: top.t || '', frente: top.frente || '' };
+  const nova = modo === 'nova';
+  $('cenTit').textContent = nova ? 'Nova tarefa na Central' : 'Parei aqui';
+  $('cenSub').textContent = nova ? '' : (top.t || '');
+  $('cenProjRow').hidden = !nova; $('cenAL').firstChild.nodeValue = nova ? 'O que é ' : 'Parei em ';
+  $('cenBRow').hidden = nova;
+  $('cenA').value = nova ? '' : (top.parei || ''); $('cenB').value = nova ? '' : (top.passo || '');
+  $('cenProj').innerHTML = (h.projetos || []).map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nome)}</option>`).join('');
+  $('centralModal').hidden = false;
+  setTimeout(() => { try{ $('cenA').focus(); }catch(e){} }, 120);
+}
+function salvarCentral(){
+  const m = _cenModo; if (!m) return;
+  const a = $('cenA').value.trim(), b = $('cenB').value.trim();
+  if (m.modo === 'nova' ? !a : !(a || b)){ flashError('escreva alguma coisa'); return; }
+  $('centralModal').hidden = true; _cenModo = null;
+  mandarCentral(m.modo === 'nova' ? { type:'central.nova', projeto:$('cenProj').value, titulo:a }
+    : { type:'central.parei', tarefaId:m.tid, t:m.t, frente:m.frente, parei:a, passo:b });
+}
 function hojeBlock(){
   const h = _lastSnap && _lastSnap.hoje; if (!h) return '';
   const fila = Array.isArray(h.fila) ? h.fila : [], top = fila[0];
+  const esp = centralEsperando(h);
   let out = '<div class="hoje-prox">';
   if (top){
     out += `<div class="hoje-lbl">próxima</div><div class="hoje-t">${escapeHtml(top.t || '')}</div>` +
       ((top.frente || top.porque) ? `<div class="hoje-sub">${escapeHtml([top.frente, top.porque].filter(Boolean).join(' · '))}</div>` : '') +
-      (top.seTravar ? `<div class="hoje-sub"><i>se travar: ${escapeHtml(top.seTravar)}</i></div>` : '') +   // VEREDITO-2026-11-17
-      `<div class="pv-btns"><button class="mark-btn" data-ev="central.feita" data-t="${escapeHtml(top.t || '')}">feita ✓</button></div>` +
+      (top.parei ? `<div class="hoje-sub">parei em: ${escapeHtml(top.parei)}</div>` : '') +
+      (top.passo ? `<div class="hoje-sub">próximo passo: ${escapeHtml(top.passo)}</div>` : '') +
+      (esp ? `<div class="hoje-esp">${escapeHtml(esp)}</div>` :
+      `<div class="pv-btns"><button class="mark-btn" data-ev="central.feita" ${alvoAttrs(top)}>feita ✓</button></div>
+       <div class="hoje-acoes"><button class="mini-btn" data-ev="central.amanha" ${alvoAttrs(top)}>só amanhã</button>` +
+      (top.tarefaId && !top.privada ? `<button class="mini-btn" data-ev="central.abrirparei">parei aqui</button>` : '') + `</div>`) +
       /* VEREDITO-2026-11-17 · "pular" virou "trocar por": ele escolhe entre as outras da fila (Patall 2008) */
-      fila.slice(1).map(x => `<button class="mark-btn ghost-btn hoje-troca" data-ev="central.escolher" data-t="${escapeHtml(top.t || '')}" data-alvo="${escapeHtml(x.t || '')}">trocar por: ${escapeHtml(x.t || '')}</button>`).join('');
+      (esp ? [] : fila.slice(1)).map(x => `<button class="mark-btn ghost-btn hoje-troca" data-ev="central.escolher" ${alvoAttrs(top)} data-alvo="${escapeHtml(x.t || '')}" data-alvoid="${escapeHtml(x.tarefaId || '')}">trocar por: ${escapeHtml(x.t || '')}</button>`).join('');
   } else {
-    out += `<div class="hoje-sub">sem próxima definida · pede ao Claude: “atualiza a próxima da Central”</div>`;
+    out += `<div class="hoje-sub">nada na frente agora na Central</div>` + (esp ? `<div class="hoje-esp">${escapeHtml(esp)}</div>` : '');
   }
+  out += centralRecibo(h);
+  if ((h.projetos || []).length) out += `<button class="mini-btn hoje-nova" data-ev="central.abrirnova">+ tarefa na Central</button>`;
   out += '</div>';
   if (!h.confirmado && (top || ((_lastSnap.prioridades || {}).pending > 0)))
     out += `<button class="mark-btn ghost-btn hoje-ok" data-ev="hoje.confirmar">é isso pra hoje · confirmar ✓</button>`;
@@ -1284,22 +1393,22 @@ async function refresh(){
     const snap = await fetchSnapshot();
     const virou = _lastSnap && _lastSnap.date && todayStr() > _lastSnap.date;   // 24/11 · app retomado de manhã
     if (snap === NOT_MODIFIED){ if (_lastSnap){ if (virou) render(_lastSnap); else renderFreshness(_lastSnap); } return; }   // só atualiza o "há X min"
-    const key = stripTs(snap);          // dedup sem o ts (igual ao Mac) → não repinta/pisca à toa
-    if (key === _lastRendered){ if (virou) render(snap); else renderFreshness(snap); return; }
-    render(snap);
+    const key = stripTs(snap), bruto = JSON.stringify(snap);   // dedup sem o ts (igual ao Mac) → não repinta/pisca à toa
+    if (key === _lastRendered){ if (virou) render(comPendentes(snap)); else renderFreshness(snap); return; }
+    render(comPendentes(snap));
     /* AUDIT-2026-09-02 · dedup e cache só DEPOIS do render dar certo. Antes, um snapshot que quebrasse o
        render já estava gravado como "renderizado" E como cache: o catch repintava o MESMO snapshot
        envenenado (quebrava de novo) e os polls seguintes pulavam pelo dedup — app congelado sem mensagem.
        Agora um render quebrado nem vira cache e o próximo poll tenta de novo. setItem blindado: quota
        estourada não pode virar um falso "sem conexão". */
     _lastRendered = key;
-    try{ localStorage.setItem(SNAP_CACHE, JSON.stringify(snap)); }catch(e2){}
+    try{ localStorage.setItem(SNAP_CACHE, bruto); }catch(e2){}
   }catch(e){
     // offline/erro → tenta o último snapshot em cache
     let cachedSnap = null;
     try{ const c = localStorage.getItem(SNAP_CACHE); if (c) cachedSnap = JSON.parse(c); }
     catch(e2){ try{ localStorage.removeItem(SNAP_CACHE); }catch(e3){} }   // cache corrompido: fora, e segue o fluxo normal
-    if (cachedSnap){ try{ render(cachedSnap); }catch(e2){}
+    if (cachedSnap){ try{ render(comPendentes(cachedSnap)); }catch(e2){}
       /* AUDIT2-2026-09-02 (B3) · token inválido mascarado como "sem conexão" escondia o problema real */
       flashError(/[Tt]oken/.test(e.message||'') ? (e.message + ' (mostrando último)') : 'sem conexão — mostrando último'); }
     else if (!getCfg()) showOnboarding();          // 1º uso no site público: pede o token
@@ -1390,7 +1499,8 @@ function renderAvisosDoMac(snap){
 function renderPushFalha(snap){
   const el = $('pushFalha'); if (!el) return;
   const f = snap && snap.pushFalha;
-  if (!f || !f.motivo){ el.hidden = true; document.body.classList.remove('tem-push-falha'); return; }
+  let reat = 0; try{ reat = Number(localStorage.getItem('pushReativadoEm')) || 0; }catch(e){}
+  if (!f || !f.motivo || reat > (f.quando || 0)){ el.hidden = true; document.body.classList.remove('tem-push-falha'); return; }
   el.hidden = false;
   document.body.classList.add('tem-push-falha');   /* abre folga no fim da página pra não cobrir card */
   el.innerHTML = `⚠ Notificações paradas: ${escapeHtml(f.motivo)} <button class="mini-btn" data-ev="push.reativar">reativar</button>`;
@@ -1487,6 +1597,7 @@ async function enablePush(){
     });
     if (!put.ok){ set('err', 'Falha ao salvar inscrição (' + put.status + ').'); return; }
     /* assinatura nova no ar: limpa o aviso de push morto, se havia */
+    try{ localStorage.setItem('pushReativadoEm', String(Math.floor(Date.now() / 1000))); }catch(e){}
     try{ if (_lastSnap && _lastSnap.pushFalha) delete _lastSnap.pushFalha; render(_lastSnap); }catch(e){}
     set('ok', 'Notificações ativadas neste aparelho ✓ — feche o app e peça um teste.');
   }catch(err){ set('err', (err && err.message) || 'falhou'); }
@@ -2465,17 +2576,18 @@ const onCardClick = async (e) => {
   if (ev === 'mente.vicios'){ openViciosModal(); return; }
   if (ev === 'mente.musicas'){ openMusModal(); return; }
   if (ev === 'col.abrir'){ openColModal(btn.dataset.lista || 'compras'); return; }   // COLECOES-2026-11-17
-  if (ev === 'hoje.confirmar' || ev === 'central.feita' || ev === 'central.pular' || ev === 'central.escolher'){   // HOJE-2026-11-17
-    const evt = ev === 'hoje.confirmar' ? { type:'hoje.confirmar' } : { type:ev, t: btn.dataset.t || '', alvo: btn.dataset.alvo || undefined };
-    if (_lastSnap && _lastSnap.hoje){
-      if (ev === 'hoje.confirmar') _lastSnap.hoje.confirmado = true;
-      else { _lastSnap.hoje.confirmado = true; const f = _lastSnap.hoje.fila || [];
-        if (ev === 'central.feita') f.shift();
-        else if (ev === 'central.escolher'){ const k = f.findIndex(x => x.t === btn.dataset.alvo); if (k > 0){ const [x] = f.splice(k, 1); const topo = f.shift(); f.unshift(x); f.push(topo); } }
-        else if (f.length > 1) f.push(f.shift()); }
-      render(_lastSnap);
-    }
-    try{ await postEvent(evt); schedulePrioRefresh(); }
+  if (ev === 'central.abrirparei'){ abrirCentral('parei'); return; }
+  if (ev === 'central.abrirnova'){ abrirCentral('nova'); return; }
+  if (ev === 'central.desfazer'){ mandarCentral({ type:ev, acao:btn.dataset.acao }); return; }
+  if (ev === 'central.feita' || ev === 'central.amanha' || ev === 'central.escolher'){
+    if (centralEsperando(_lastSnap && _lastSnap.hoje)) return;   // um pedido por vez
+    mandarCentral({ type:ev, tarefaId: btn.dataset.tid || undefined, t: btn.dataset.t || undefined,
+      alvo: btn.dataset.alvo || undefined, alvoId: btn.dataset.alvoid || undefined });
+    return;
+  }
+  if (ev === 'hoje.confirmar'){   // HOJE-2026-11-17
+    if (_lastSnap && _lastSnap.hoje){ _lastSnap.hoje.confirmado = true; render(_lastSnap); }
+    try{ await postEvent({ type:'hoje.confirmar' }); schedulePrioRefresh(); }
     catch(err){ flashError(err.message || 'falha ao enviar'); refreshForcado(); }
     return;
   }
@@ -2597,17 +2709,13 @@ const onCardClick = async (e) => {
   // ÁGUA: toca o sagrado + XP → aplica pelo widget quando o hub abre. fire-and-forget. (+1 e −1 desfazer)
   if (ev === 'agua.bottle' || ev === 'agua.undo'){
     const undo = ev === 'agua.undo';
-    btn.disabled = true; btn.textContent = undo ? 'desfazendo…' : 'enviado ✓';
+    btn.disabled = true;
+    /* 24/11 · a garrafa aparece na hora: sem isso o segundo toque somava outra */
+    if (_lastSnap){ refazer(_lastSnap, { type:'agua.bottle', undo, date:_lastSnap.date }); render(_lastSnap); }
     try{
       await postEvent(undo ? { type:'agua.bottle', undo:true } : { type:'agua.bottle' });
       [14, 34, 65, 90].forEach(sec => setTimeout(refresh, sec * 1000));
-      /* 24/11 · a garrafa aparece na hora: sem isso o segundo toque somava outra */
-      const w = _lastSnap && _lastSnap.water;
-      if (w){ const d = (undo ? -1 : 1) * (w.bottleMl || 700);
-        w.ml = Math.max(0, (w.ml || 0) + d); w.bottles = Math.max(0, (w.bottles || 0) + (undo ? -1 : 1));
-        if (w.goalMl){ w.pct = Math.min(100, Math.round(w.ml / w.goalMl * 100)); if (_lastSnap.doneToday) _lastSnap.doneToday.agua = w.ml >= w.goalMl; }
-        render(_lastSnap); }
-    }catch(err){ btn.disabled = false; btn.textContent = label; flashError(err.message || 'falha ao enviar'); }
+    }catch(err){ flashError(err.message || 'falha ao enviar'); refreshForcado(); }
     return;
   }
 
@@ -2678,6 +2786,13 @@ $('gear').addEventListener('click', openModal);
 $('cfgSave').addEventListener('click', saveCfg);
 $('cfgClear').addEventListener('click', ()=>{ clearCfg(); $('cfgPat').value=''; $('cfgStatus').className='modal-status'; $('cfgStatus').textContent='limpo'; });
 $('pushBtn').addEventListener('click', enablePush);
+/* 29/12 · "reativar" não fazia nada: a faixa fica fora de #cards e ninguém ouvia o toque nela */
+$('pushFalha').addEventListener('click', e => { if (e.target.closest('[data-ev="push.reativar"]')){ openModal(); enablePush(); } });
+$('finAtalho').addEventListener('click', openFinFull);
+$('cenSave').addEventListener('click', salvarCentral);
+$('cenCancel').addEventListener('click', () => { $('centralModal').hidden = true; _cenModo = null; });
+$('centralModal').addEventListener('click', e => { if (e.target === $('centralModal')){ $('centralModal').hidden = true; _cenModo = null; } });
+['cenA','cenB'].forEach(id => $(id).addEventListener('keydown', e => { if (e.key === 'Enter') salvarCentral(); }));
 $('modal').addEventListener('click', e=>{ if (e.target === $('modal')) closeModal(); });
 $('editSave').addEventListener('click', saveEditor);
 /* MOBILE-LEITURA-COMPLETA-2026-07-21 · modal de registrar leitura */
@@ -2879,4 +2994,5 @@ if ('serviceWorker' in navigator){
   window.addEventListener('load', ()=> navigator.serviceWorker.register('./sw.js').catch(()=>{}));
 }
 
+subirAssinaturaPendente();   // 29/12 · só subia se o app estivesse aberto na hora da troca
 startLoop();

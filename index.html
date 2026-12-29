@@ -19,6 +19,7 @@
     <div class="bar-title">Companheiro</div>
     <div class="bar-right">
       <span id="freshness" class="freshness" title="última atualização">—</span>
+      <button id="finAtalho" class="gear" aria-label="Financeiro"><svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6" width="19" height="13" rx="2.2"/><path d="M2.5 10.5h19"/><path d="M15.5 15h3"/></svg></button>
       <button id="gear" class="gear" aria-label="Configurar sync"><svg class="ic-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V15z"/></svg></button>
     </div>
   </header>
@@ -88,6 +89,21 @@
         <p class="modal-sub">Precisa instalar o app na tela inicial (Compartilhar → Adicionar à Tela de Início) e abrir pelo ícone. Aí toque em ativar.</p>
         <button id="pushBtn" class="btn ghost" style="width:100%">ativar notificações</button>
         <div class="modal-status" id="pushStatus"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Central: parei aqui / tarefa nova -->
+  <div class="modal-backdrop" id="centralModal" hidden>
+    <div class="modal">
+      <h3 id="cenTit"></h3>
+      <div class="hoje-sub" id="cenSub"></div>
+      <label id="cenProjRow">Projeto <select id="cenProj"></select></label>
+      <label id="cenAL">Parei em <input id="cenA" autocapitalize="sentences" maxlength="200"></label>
+      <label id="cenBRow">Próximo passo <input id="cenB" autocapitalize="sentences" maxlength="200"></label>
+      <div class="modal-actions">
+        <button id="cenCancel" class="btn ghost">Cancelar</button>
+        <button id="cenSave" class="btn">Salvar</button>
       </div>
     </div>
   </div>

@@ -110,6 +110,8 @@ body{
 .prio-list{display:flex;flex-direction:column;gap:8px}
 /* AUDIT2-2026-09-02 · .prio-item duplicado fundido (o transition daqui era morto — o bloco de baixo sobrescrevia) */
 
+.prio-item{display:flex;align-items:flex-start;gap:10px;background:var(--paper-2);border:1px solid var(--line);
+  border-radius:11px;padding:10px 12px}
 .prio-item.wait{opacity:.5}
 .prio-chk{flex:none;width:22px;height:22px;margin-top:1px;border-radius:50%;border:1.7px solid var(--clay);
   background:none;display:grid;place-items:center;color:var(--clay);cursor:pointer;padding:0}
@@ -639,3 +641,17 @@ body.tem-push-falha .wrap{padding-bottom:132px}
 #colBusca{width:100%;margin:4px 0 8px;box-sizing:border-box}
 .col-feito .mus-nm b{text-decoration:line-through;opacity:.55}
 .hoje-troca{display:block;width:100%;text-align:left;margin-top:6px;white-space:normal}
+
+/* 29/12 · `hidden` perdia para o display:flex das classes: barra marrom vazia no rodapé, campo sobrando em Coleções */
+[hidden]{display:none!important}
+.mini-btn{padding:8px 12px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.04);
+  color:var(--ink);font:inherit;font-size:13px;cursor:pointer}
+.mini-btn:active{opacity:.6}
+.hoje-acoes{display:flex;gap:8px;margin-top:8px}
+.hoje-acoes .mini-btn{flex:1;min-height:40px}
+.hoje-nova{width:100%;margin:8px 0 2px;min-height:40px}
+.hoje-esp{margin-top:9px;padding:9px 11px;border-radius:10px;background:rgba(255,255,255,.05);font-size:13px;color:var(--ink-soft)}
+.hoje-rec{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:9px;font-size:13px;color:#bcd3b0}
+.hoje-rec.err{color:#e08a6f}
+.hoje-rec .mini-btn{flex:none}
+#finAtalho{padding:6px 8px}
