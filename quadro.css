@@ -212,7 +212,7 @@ button.cap:focus-visible{outline-offset:-4px;border-radius:22px}
 .uh.g{padding:20px 20px 16px}.uh.g .cr{width:84px;height:84px}
 .uh p{flex:1;min-width:0;font:400 18px/1.34 Fr,Georgia,serif;text-wrap:pretty}.uh.g p{font-size:21px;line-height:1.28}
 .uh .x{align-self:flex-start;margin:-4px -8px 0 0}.uh .vo{width:28px;height:36px;margin:0 -10px 0 -10px;display:grid;place-items:center;color:#c9c6c2;border-radius:10px;flex:none}.uh .vo:hover{background:var(--s)}
-.uh svg{display:block}.vo svg,.ic svg{width:20px;height:20px}
+.uh .som{margin:0 -4px 0 0;width:34px}.uh svg{display:block}.vo svg,.ic svg{width:20px;height:20px}
 .ub{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:13px}
 .b{height:36px;padding:0 15px;border-radius:18px;background:rgba(255,255,255,.09);font-weight:500;white-space:nowrap;text-align:center;max-width:100%;overflow:hidden;text-overflow:ellipsis}.b:hover{background:rgba(255,255,255,.16)}
 .b.p{background:var(--d);color:#1d0c04;font-weight:600}.b.p:hover{background:#ff8c58}.b.c{background:#f1efec;color:#17120f;font-weight:600}.b.c:hover{background:#fff}

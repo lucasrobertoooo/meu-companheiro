@@ -1,7 +1,7 @@
 // Service worker — cacheia a CASCA do app (offline). NÃO cacheia os DADOS
 // (snapshot.json / GitHub API) — esses são sempre rede; o app.js guarda o último
 // snapshot em localStorage pra exibir offline.
-const V = '8b0af620';   // escrito pelo gerar-quadro.mjs: muda sozinho quando algum arquivo da tela muda
+const V = 'bb548763';   // escrito pelo gerar-quadro.mjs: muda sozinho quando algum arquivo da tela muda
 const CACHE = 'companheiro-shell-v57-' + V;   // 30/12 · a mesma página do widget do Mac; o app de antes virou antigo.html
 const SHELL = [
   './', './index.html', ...['quadro.css', 'quadro.js', 'ponte.js', 'celular.js', 'celular.css'].map(f => `./${f}?v=${V}`), './antigo.html', './style.css',
