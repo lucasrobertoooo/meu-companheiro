@@ -1,9 +1,10 @@
 // Service worker — cacheia a CASCA do app (offline). NÃO cacheia os DADOS
 // (snapshot.json / GitHub API) — esses são sempre rede; o app.js guarda o último
 // snapshot em localStorage pra exibir offline.
-const CACHE = 'companheiro-shell-v55';   // 29/12 · confirmação por toque, Central com recibo e desfazer
+const CACHE = 'companheiro-shell-v56';   // 30/12 · a mesma página do widget do Mac; o app de antes virou antigo.html
 const SHELL = [
-  './', './index.html', './style.css', './app.js', './creature-art.js',
+  './', './index.html', './quadro.css', './quadro.js', './ponte.js', './celular.js', './celular.css', './antigo.html', './style.css',
+  './midia/fr0.woff', './midia/fr1.woff', './midia/fr2.woff', './criatura/1.webp', './criatura/2.webp', './criatura/3.webp', './criatura/4.webp', './criatura/5.webp', './criatura/6.webp', './app.js', './creature-art.js',
   './_shared/regras.js', './skincare-catalog.js',   // CORE-2026-08-24 · faltavam no cache offline
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
 ];
@@ -14,7 +15,7 @@ self.addEventListener('install', e => {
 
 self.addEventListener('activate', e => {
   e.waitUntil(
-    caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE).map(k => caches.delete(k))))
+    caches.keys().then(ks => Promise.all(ks.filter(k => k !== CACHE && k.startsWith('companheiro-shell-')).map(k => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });
@@ -101,6 +102,13 @@ self.addEventListener('fetch', e => {
         if (fresco && fresco.ok) { cache.put(chave, fresco.clone()); return fresco; }
       } catch (err) {}
       return (await cache.match(chave)) || fetch(e.request);
+    }
+    /* 30/12 · a página e o código dela vêm da rede (até 2 s) pra versão nova aparecer já na primeira abertura, e nunca misturar versões */
+    if (url.origin === self.location.origin && /(\/|\.html|\.js|\.css)$/.test(url.pathname)) {
+      const tenta = fetch(e.request, { cache: 'no-cache' }).then(r => { if (r && r.ok) cache.put(chave, r.clone()); return r; }).catch(() => null);
+      const r = await Promise.race([tenta, new Promise(k => setTimeout(() => k(null), 2000))]);
+      if (r && r.ok) return r;
+      return (await cache.match(chave)) || (await tenta) || fetch(e.request);
     }
     const cached = await cache.match(chave);
     const network = fetch(e.request).then(r => { if (r && r.ok) cache.put(chave, r.clone()); return r; }).catch(() => null);

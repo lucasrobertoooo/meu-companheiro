@@ -1,0 +1,19 @@
+/* o mesmo widget, na largura do telefone */
+html,body{height:auto;min-height:100%;background:#121214}
+body{overflow:auto;overflow-x:hidden;font-size:16px;-webkit-text-size-adjust:100%;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+#faixa{position:sticky;top:0;z-index:5;padding:calc(10px + env(safe-area-inset-top)) 20px 10px;background:#2a1a12;color:#ffe0c9;font-size:14px;line-height:1.35}#faixa a{color:#ffb795;font-weight:600;display:inline-block;padding:6px 4px}
+#faixa[hidden]{display:none}#faixa:not([hidden])+#lugar .u,#faixa:not([hidden])+#lugar .fl{padding-top:0}
+#lugar,#c{position:static}#luz,.somac,.uh .x,.top .x{display:none!important}
+#w{width:auto!important;height:auto!important;border-radius:0!important;box-shadow:none!important;overflow:visible;background:#121214}
+.u,.fl,.semq .fl,.semq.m-trecho .fl,.nada.fl,.cpv.fl,.leg{width:100%;min-height:100vh;min-height:100dvh;padding-top:env(safe-area-inset-top);font-size:16px}
+.u{padding-bottom:0}.u small{font-size:14px}.uh.g{padding:18px 20px 14px}.uh.g .cr{width:76px;height:76px}.uh.g p{font-size:22px}.uh p{font-size:19px}.uh .vo{width:44px;height:44px;margin:0 -8px 0 -14px}
+.b,.b.s,.r{height:44px;padding:0 17px;border-radius:22px;font-size:15px}.b.n,.r.x2{padding:0 10px}.b.s{padding:0 15px}.chs{gap:8px}.chs .b{height:44px;font-size:15px;padding:0 15px}
+.lk,.lj{display:inline-flex;align-items:center;min-height:44px;padding:0 4px;font-size:15px}
+.co{padding:16px 10px 14px}.an{flex:1;width:auto;min-width:0}.an small{font-size:12px}.an b{font-size:13px}.ro,.ro>svg{width:54px;height:54px}
+.us h3{font-size:14px}.l2{min-height:52px}.pj{padding:9px 0}.pj .tx2,.gr button,.mn button{min-height:44px}.gr{padding:8px 14px 14px}
+.rol,.u .log,.nt,.cols .tx{max-height:none!important;overflow:visible!important}.u .log{flex:1;min-height:40vh}
+.u .pec,.pe{position:sticky;bottom:0;z-index:4;margin-top:auto}.u .pec{padding:10px 12px calc(10px + env(safe-area-inset-bottom)) 20px}.u .pec #inp,.cu2 input,.gu input{font-size:16px}.cu2 input{height:44px}.u .env{width:44px;height:44px;border-radius:22px}
+.fl{flex-direction:column}.fl>.qd,.dup{width:100%;min-height:0;height:46vh;border-radius:0;clip-path:none;align-self:auto}.pn{padding:16px 20px 0}.pn .ex{min-height:14px}.pe{background:#121214;padding-bottom:calc(10px + env(safe-area-inset-bottom))}
+.cols{grid-template-columns:1fr}.u .rem .r{height:44px}.up{font-size:15px}.num{gap:22px}
+@media(max-width:360px){.ro,.ro>svg{width:46px;height:46px}.an small{font-size:11px}}
+.pn{width:100%;max-width:100%}.pe .st,.st{width:44px;height:44px;display:inline-grid;place-items:center;flex:none}.pe{flex-wrap:nowrap;margin-left:0;margin-right:0}.pe .cp{min-width:0;min-height:44px}

@@ -2996,3 +2996,6 @@ if ('serviceWorker' in navigator){
 
 subirAssinaturaPendente();   // 29/12 · só subia se o app estivesse aberto na hora da troca
 startLoop();
+
+/* 30/12 · a tela nova abre o Financeiro inteiro por aqui (antigo.html#fin) */
+if (location.hash === '#fin'){ const t0 = Date.now(), t = setInterval(() => { if (_lastSnap){ clearInterval(t); openFinFull(); } else if (Date.now() - t0 > 15000) clearInterval(t); }, 200); }
