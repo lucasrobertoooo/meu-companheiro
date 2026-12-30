@@ -17,10 +17,12 @@ function api(cam, o = {}) {
 }
 
 /* ---------- ida: a mesma fila do app antigo, guardada antes de enviar ---------- */
+/* 403 tambem e limite de uso do GitHub: esse passa sozinho */
+const semAcesso = r => r.status === 401 || r.status === 403 && !r.headers.get('retry-after') && r.headers.get('x-ratelimit-remaining') !== '0';
 async function manda1(e) {
   const r = await api(`inbox/${e.id}.json`, { method: 'PUT', headers: { Accept: 'application/vnd.github+json' }, body: JSON.stringify({ message: 'evt ' + e.type, content: btoa(unescape(encodeURIComponent(JSON.stringify(e)))), branch: 'main' }) });
   if (r.ok || r.status === 422) return 1;
-  if (r.status === 401 || r.status === 403) { P.erro = 'token'; return 0; }
+  if (semAcesso(r)) { P.erro = 'token'; return 0; } if (r.status === 403) return 0;
   if (r.status >= 400 && r.status < 500 && ![404, 408, 409, 429].includes(r.status)) return -1;
   return 0;
 }
@@ -49,11 +51,11 @@ async function puxa() {
   if (P.indo) return; if (!cfgC()) { faixa(); return; } P.indo = 1;
   try {
     const r = await api('quadro.json?ref=quadro', { headers: P.etag ? { 'If-None-Match': P.etag } : {} });
-    if (r.status === 401 || r.status === 403) P.erro = 'token'; else if (r.status === 404) P.erro = 'vazio';
+    if (semAcesso(r)) P.erro = 'token'; else if (r.status === 404) P.erro = 'vazio';
     else if (r.ok) { const q = JSON.parse(await r.text()); if (q && q.tela && q.tela.un) { P.etag = r.headers.get('ETag'); P.erro = ''; chegou(q); poeL(CK.ult, q); } }
     else if (r.status === 304) P.erro = '';
   } catch (e) { if (!P.erro) P.erro = 'rede'; }
-  P.indo = 0; vence(); faixa(); ritmo();
+  P.indo = 0; vence(); faixa(); ritmo(); if (!P.erro && lista(CK.fila).length) drena();
 }
 function ritmo() { clearTimeout(P.t); if (document.hidden) return; P.t = setTimeout(puxa, Date.now() < P.ate ? 3000 : 25000); }
 /* o Mac nao respondeu a tempo: solta a pagina; o pedido continua guardado e a resposta ainda entra */
@@ -62,7 +64,7 @@ const solta = (pn, o) => { if (espera[pn]) window.__rx({ ...(P.q ? monta() : T |
 const aviso2 = t => { S.dz = { t }; if (S.view === 'conv') S.mudo = t; desenha(); };
 function chegou(q) {
   const velho = P.q; P.q = q; const rs = q.respostas || {}, prontos = [];
-  for (const x of lista(CK.pend)) { const r = rs[x.n]; if (r && r.fim) { prontos.push([x, r]); tiraPend(x.n); } else if (r && P.espera[x.n]) { P.espera[x.n].at = Date.now(); P.ate = Date.now() + 9e4; } else if (Date.now() - x.at > 3 * 864e5) tiraPend(x.n); }
+  for (const x of lista(CK.pend)) { const r = rs[x.n]; if (r && r.fim) { prontos.push([x, r]); tiraPend(x.n); } else if (r && P.espera[x.n]) { P.espera[x.n].at = Date.now(); P.ate = Date.now() + 9e4; } else if (Date.now() - x.at > 14 * 864e5) tiraPend(x.n); }
   for (const pn of P.primeiro.splice(0)) solta(pn, {});
   if (velho && T) mostra(); else if (!T) { T = monta(); desenha(); }
   for (const [x, r] of prontos) fim(x.n, r);
@@ -88,9 +90,11 @@ function monta() {
   for (const v of Object.values(t.vs || {})) { delete v.clipe; delete v.clipe2; delete v.audio; v.b = (v.b || []).filter(semV); }
   (t.log || []).forEach(m => { if (m.ops) m.ops = m.ops.filter(semV); }); t.ts = Date.now(); t.dia = diaL();
   if (diaC(q.pub * 1000) !== diaC()) {   /* o Mac ainda nao acordou hoje: o corpo de ontem nao vale */
-    u.corpo.forEach(c => { c.p = 0; c.s = c.k === 'agua' ? '0,0' + (c.s.match(/ de .*/) || [''])[0] : 'hoje'; if ('done' in c.a.a) c.a.a.done = true; }); u.habitos.forEach(h => { h.f = false; }); u.livros.forEach(b => { b.hoje = false; });
+    u.corpo.forEach(c => { c.p = 0; c.s = c.k === 'agua' ? '0,0' + (c.s.match(/ de .*/) || [''])[0] : 'hoje'; const k = { rem: 'remedio', pel: 'pelvico', tre: 'treino' }[c.k]; if (k) c.a = { k, a: { done: true } }; if (c.k === 'pel') c.s = '0 de 2'; }); u.habitos.forEach(h => { h.f = false; }); u.livros.forEach(b => { b.hoje = false; });
     u.comida = undefined; u.fecho = null; u.fechado = false; u.leve = false; u.davez = null; u.descanso = false; u.voz = 'O Mac ainda não acordou hoje. O que você tocar fica guardado.';
   }
+  /* manha ou noite pela hora do aparelho: a tela pode ter vindo antes */
+  const pl = u.corpo.find(c => c.k === 'pele'), h = new Date().getHours(), tr = h >= 4 && h < 15 ? 'am' : 'pm'; if (pl && !window.__teste && (pl.a.a.r !== tr || pl.s === 'hoje')) { pl.p = 0; pl.a = { k: 'pele', a: { r: tr, done: true } }; pl.s = tr === 'am' ? 'manhã' : 'noite'; }
   for (const x of lista(CK.pend)) { if ((q.respostas || {})[x.n]?.fim) continue; if (x.p.op === 'fala') t.log.push({ q: 'e', t: x.p.txt, ts: x.at }); else if (x.p.op === 'ato' && x.tipo === 'toque') for (const a of x.p.atos || []) try { aplica(t, a, x.at); } catch (e) {} }
   return t;
 }
@@ -101,7 +105,7 @@ function aplica(t, a, at) {
     if (['agua', 'remedio', 'pelvico', 'treino', 'pele'].includes(k)) { const c = hoje && u.corpo.find(z => z.a.k === k); if (!c) continue;
       if (k === 'agua') { const m = c.s.match(/^([\d,]+) de ([\d,]+)/); if (m) { const f = s => parseFloat(s.replace(',', '.')), n = f(m[1]) + .7; c.p = Math.min(1, n / f(m[2])); c.s = n.toFixed(1).replace('.', ',') + ' de ' + m[2] + ' L'; } }
       else if (k === 'pelvico') { const m = c.s.match(/^(\d+) de (\d+)/); if (m && +m[1] < +m[2]) { c.p = (+m[1] + 1) / m[2]; c.s = `${+m[1] + 1} de ${m[2]}`; } }
-      else { const f = x.done !== false; c.p = f ? 1 : 0; c.s = f ? 'feito' : 'hoje'; c.a.a.done = !f; } }
+      else { if (k === 'pele' && x.r && c.a.a.r && x.r !== c.a.a.r) continue; const f = x.done !== false; c.p = f ? 1 : 0; c.s = f ? 'feito' : 'hoje'; c.a.a.done = !f; } }
     else if (k === 'habito') { const h = hoje && u.habitos.find(z => z.id === x.id); if (h) h.f = x.done !== false; }
     else if (k === 'conta') fora1(u.contas, z => z.id === x.id); else if (k === 'notafora') fora1(u.notas, z => z.id === x.id); else if (k === 'ouvi') fora1(u.musicas, z => z.id === x.id); else if (k === 'gastofora' && u.gastos) fora1(u.gastos.l, z => z.id === x.id);
     else if (k === 'notamais') { const z = u.notas.find(y => y.id === x.id); if (z) z.corpo = (z.corpo || z.t) + '\n' + x.txt; } else if (k === 'pagina') { const b = u.livros.find(z => z.id === x.id); if (b) { b.at = x.p; b.hoje = hoje; } } else if (k === 'li') { const b = u.livros.find(z => z.id === x.id); if (b) b.hoje = hoje; } else if (k === 'silencio') u.quieto = !!x.on; }
@@ -134,7 +138,7 @@ function pede1(pn, p) {
   if (p.op === 'ato' && !('conversa' in p)) {
     if (a.t === 'tdata' && !a.d) { const s = new Date().getDay(), sx = (5 - s + 7) % 7 || 7; ja({ resp: { t: 'Pra quando?', pend: { ops: [['Amanhã', 1], sx > 1 ? ['Sexta', sx] : null, ['Segunda', (8 - s) % 7 || 7]].filter(Boolean).filter((o, i, l) => l.findIndex(z => z[1] === o[1]) === i).map(([t, n]) => ({ t, atos: [{ t: 'tdata', id: a.id, d: dm(n) }] })) } } }); return; }
     const n = pedido(p, pn, 'toque'); if (!n) { ja({ resp: { t: 'Não coube no aparelho. Nada foi alterado.' } }); return; }
-    ja({ resp: { recs: [{ txt: navigator.onLine === false ? 'Guardado. Vai quando tiver internet.' : macLonge() ? 'Guardado. O Mac anota quando acordar.' : 'Mandei pro Mac.' }] } }); return; }
+    ja({ resp: { recs: [{ txt: navigator.onLine === false ? 'Guardado. Vai quando tiver internet.' : macLonge() ? c.k === 'agua' ? 'Guardado. A água só soma se o Mac acordar até as 4h.' : 'Guardado. O Mac anota quando acordar.' : 'Mandei pro Mac.' }] } }); return; }
   if (!pedido(p, pn, 'espera')) { setTimeout(() => { delete espera[pn]; aviso2('Não coube no aparelho. Nada foi alterado.'); }, 0); return; }
   if (p.op === 'fala' || p.op === 'ato') diz(macLonge() || navigator.onLine === false ? 'Guardei. Quando o Mac acordar, eu cuido.' : 'Mandei. Já respondo.'); else if (p.op === 'desfazer') setTimeout(() => { if (S.view === 'conv') S.mudo = 'Desfazendo…'; else S.dz = { t: 'Desfazendo…' }; desenha(); }, 0);
 }

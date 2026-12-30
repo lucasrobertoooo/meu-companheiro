@@ -1,16 +1,17 @@
 // Service worker — cacheia a CASCA do app (offline). NÃO cacheia os DADOS
 // (snapshot.json / GitHub API) — esses são sempre rede; o app.js guarda o último
 // snapshot em localStorage pra exibir offline.
-const CACHE = 'companheiro-shell-v56';   // 30/12 · a mesma página do widget do Mac; o app de antes virou antigo.html
+const V = '8b0af620';   // escrito pelo gerar-quadro.mjs: muda sozinho quando algum arquivo da tela muda
+const CACHE = 'companheiro-shell-v57-' + V;   // 30/12 · a mesma página do widget do Mac; o app de antes virou antigo.html
 const SHELL = [
-  './', './index.html', './quadro.css', './quadro.js', './ponte.js', './celular.js', './celular.css', './antigo.html', './style.css',
+  './', './index.html', ...['quadro.css', 'quadro.js', 'ponte.js', 'celular.js', 'celular.css'].map(f => `./${f}?v=${V}`), './antigo.html', './style.css',
   './midia/fr0.woff', './midia/fr1.woff', './midia/fr2.woff', './criatura/1.webp', './criatura/2.webp', './criatura/3.webp', './criatura/4.webp', './criatura/5.webp', './criatura/6.webp', './app.js', './creature-art.js',
   './_shared/regras.js', './skincare-catalog.js',   // CORE-2026-08-24 · faltavam no cache offline
   './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png',
 ];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -96,6 +97,11 @@ self.addEventListener('fetch', e => {
        morta (precisava de duas aberturas). Agora, quando a URL traz query (que só existe quando é
        cache-buster deliberado), vai na REDE primeiro e cai no cache só se a rede falhar. Sem query,
        segue stale-while-revalidate normal, e o cache não cresce porque a chave continua sem query. */
+    /* 30/12 · arquivo com versão no endereço nunca muda: página nova não se mistura com código velho */
+    if (url.origin === self.location.origin && url.searchParams.has('v')) {
+      const g = await cache.match(e.request.url); if (g) return g;
+      const r = await fetch(e.request, { cache: 'reload' }); if (r && r.ok) cache.put(e.request.url, r.clone()); return r;
+    }
     if (url.search){
       try {
         const fresco = await fetch(e.request, { cache: 'reload' });

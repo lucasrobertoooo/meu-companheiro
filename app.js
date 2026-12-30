@@ -2271,7 +2271,7 @@ function closeListaAddModal(){ $('listaAddModal').hidden = true; }
 /* LEITURA-FIX-2026-09-08 · adicionar livro dava ZERO retorno na tela: o modal fechava, o evento ia
    pro Mac, e só depois de segundos (ou 15s) o snapshot voltava com o livro. Se o título já existisse,
    o Mac descartava em silêncio e NADA acontecia nunca. Do lado de cá isso é indistinguível de quebrado
-   — foi exatamente o que o Lucas viu ao adicionar "Carmilla", que já estava na lista desde a
+   — foi o que aconteceu ao adicionar um livro que já estava na lista desde a
    importação da pesquisa. Agora: avisa na hora se já existe (e onde), e insere OTIMISTA quando é novo. */
 function saveListaAdd(){
   const title = $('laTitulo').value.trim();
